@@ -128,6 +128,68 @@
   }
   document.querySelectorAll('[data-slider]').forEach(setupSlider);
 
+  function setupMusic(button) {
+    const path = button.dataset.music;
+    const audio = new Audio();
+    audio.loop = true;
+    audio.volume = .6;
+    const choice = {
+      get() { try { return sessionStorage.getItem('music'); } catch { return null; } },
+      set(value) { try { sessionStorage.setItem('music', value); } catch { /* 저장할 수 없으면 이번 화면에서만 기억합니다. */ } }
+    };
+    let wanted = choice.get() !== 'off';
+    let resumeLater = false;
+    let loading;
+
+    // 음악을 나눠 받지 못하는 서버에서도 아이폰이 재생할 수 있도록 통째로 받아 둡니다.
+    function load() {
+      loading ||= fetch(path)
+        .then(response => { if (!response.ok) throw Error(response.status); return response.blob(); })
+        .then(blob => { audio.src = URL.createObjectURL(new Blob([blob], {type: 'audio/mpeg'})); })
+        .catch(() => { audio.src = path; });
+      return loading;
+    }
+
+    // 휴대폰은 화면을 누르기 전에는 소리를 막으므로, 막히면 다음에 누를 때 다시 시도합니다.
+    function start() {
+      if (!wanted || document.hidden) return;
+      if (audio.src) audio.play().catch(() => {});
+      else load().then(() => { if (wanted && !document.hidden) audio.play().catch(() => {}); });
+    }
+
+    function startOnTouch(event) {
+      if (!wanted || !audio.paused) return;
+      if (event.target instanceof Element && event.target.closest('[data-music], a[target], a[href^="tel:"], a[download]')) return;
+      start();
+    }
+    ['click', 'touchend', 'keydown'].forEach(type => document.addEventListener(type, startOnTouch, {passive: true}));
+
+    button.addEventListener('click', () => {
+      wanted = audio.paused;
+      choice.set(wanted ? 'on' : 'off');
+      if (wanted) start();
+      else audio.pause();
+    });
+    audio.addEventListener('play', () => button.setAttribute('aria-pressed', 'true'));
+    audio.addEventListener('pause', () => button.setAttribute('aria-pressed', 'false'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        resumeLater = !audio.paused;
+        audio.pause();
+      } else if (resumeLater) {
+        resumeLater = false;
+        start();
+      }
+    });
+    button.hidden = false;
+
+    // 사진이 먼저 뜬 뒤에 음악을 받습니다. 음악을 끈 사람은 받지 않습니다.
+    const prepare = () => { if (wanted) start(); };
+    if (document.readyState === 'complete') prepare();
+    else window.addEventListener('load', prepare, {once: true});
+  }
+  document.querySelectorAll('[data-music]').forEach(setupMusic);
+
   function updateCountdown() {
     const parts = new Intl.DateTimeFormat('en-US', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());
     const get = type => Number(parts.find(part => part.type === type).value);
