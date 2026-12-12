@@ -132,7 +132,7 @@
     const path = button.dataset.music;
     const audio = new Audio();
     audio.loop = true;
-    audio.volume = .6;
+    audio.volume = .75;
     const choice = {
       get() { try { return sessionStorage.getItem('music'); } catch { return null; } },
       set(value) { try { sessionStorage.setItem('music', value); } catch { /* 저장할 수 없으면 이번 화면에서만 기억합니다. */ } }
@@ -143,7 +143,7 @@
 
     // 음악을 나눠 받지 못하는 서버에서도 아이폰이 재생할 수 있도록 통째로 받아 둡니다.
     function load() {
-      loading ||= fetch(path)
+      loading ||= fetch(path, {cache: 'no-cache'})
         .then(response => { if (!response.ok) throw Error(response.status); return response.blob(); })
         .then(blob => { audio.src = URL.createObjectURL(new Blob([blob], {type: 'audio/mpeg'})); })
         .catch(() => { audio.src = path; });
